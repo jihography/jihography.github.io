@@ -11,6 +11,19 @@ author_profile: true
 
 {% include base_path %}
 
+{% if site.data.working_papers %}
+  <h2>Working Papers</h2><hr />
+  {% for paper in site.data.working_papers %}
+    <div class="list__item">
+      <article class="archive__item" itemscope itemtype="http://schema.org/CreativeWork">
+        <h2 class="archive__item-title" itemprop="headline">{{ paper.title }}</h2>
+        <p>Working paper, {{ paper.year }}</p>
+        <p class="archive__item-excerpt" itemprop="description">{{ paper.authors }}</p>
+      </article>
+    </div>
+  {% endfor %}
+{% endif %}
+
 <!-- New style rendering if publication categories are defined -->
 {% if site.publication_category %}
   {% for category in site.publication_category  %}
