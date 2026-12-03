@@ -119,7 +119,6 @@
             viewport,
           }).render();
           if (gen !== generation) return;
-          // Show pages as soon as the first one is ready, swapping out the old render.
           if (!replaced) {
             root.replaceChildren(pagesDiv);
             replaced = true;
