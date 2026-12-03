@@ -1,0 +1,139 @@
+<!-- Inline PDF viewer (PDF.js). Usage: {% raw %}{% include pdf-viewer.html src="/path/to/file.pdf" %}{% endraw %} -->
+<div class="pdfjs-viewer" data-src="{{ include.src | relative_url }}">
+  <p class="pdfjs-viewer__status">Loading PDF…</p>
+</div>
+<style>
+  .pdfjs-viewer { width: 100%; margin: 1em 0; }
+  .pdfjs-viewer__status { color: #888; font-size: 0.9em; }
+  .pdfjs-viewer__page {
+    position: relative;
+    margin: 0 auto 1.25em;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    --scale-round-x: 1px;
+    --scale-round-y: 1px;
+  }
+  .pdfjs-viewer__page canvas { display: block; width: 100%; height: 100%; }
+  /* Text layer: transparent text over the canvas so it can be selected and searched (subset of pdfjs-dist web/pdf_viewer.css). */
+  .pdfjs-viewer .textLayer {
+    color-scheme: only light;
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    text-align: initial;
+    line-height: 1;
+    letter-spacing: normal;
+    word-spacing: normal;
+    text-size-adjust: none;
+    -webkit-text-size-adjust: none;
+    forced-color-adjust: none;
+    transform-origin: 0 0;
+    z-index: 0;
+    --min-font-size: 1;
+    --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+    --min-font-size-inv: calc(1 / var(--min-font-size));
+  }
+  .pdfjs-viewer .textLayer :is(span, br) {
+    color: transparent;
+    position: absolute;
+    white-space: pre;
+    cursor: text;
+    transform-origin: 0% 0%;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .pdfjs-viewer .textLayer > :not(.markedContent),
+  .pdfjs-viewer .textLayer .markedContent span:not(.markedContent) {
+    z-index: 1;
+    --font-height: 0;
+    font-size: calc(var(--text-scale-factor) * var(--font-height));
+    --scale-x: 1;
+    --rotate: 0deg;
+    transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+  }
+  .pdfjs-viewer .textLayer .markedContent { display: contents; }
+  .pdfjs-viewer .textLayer ::selection { background: rgba(0, 0, 255, 0.25); color: transparent; }
+  .pdfjs-viewer .textLayer br::selection { background: transparent; }
+  .pdfjs-viewer .textLayer .endOfContent {
+    display: block;
+    position: absolute;
+    inset: 100% 0 0;
+    z-index: 0;
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .pdfjs-viewer .textLayer.selecting .endOfContent { top: 0; }
+</style>
+<script type="module">
+  const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build";
+  const root = document.querySelector(".pdfjs-viewer:not([data-ready])");
+  if (root) {
+    root.dataset.ready = "1";
+    const status = root.querySelector(".pdfjs-viewer__status");
+    const fail = (err) => {
+      console.error(err);
+      status.textContent = "Could not display the PDF here. Please use the download link.";
+      root.replaceChildren(status);
+    };
+    try {
+      const pdfjsLib = await import(`${PDFJS}/pdf.min.mjs`);
+      pdfjsLib.GlobalWorkerOptions.workerSrc = `${PDFJS}/pdf.worker.min.mjs`;
+      const pdf = await pdfjsLib.getDocument({ url: root.dataset.src }).promise;
+      let renderedWidth = 0;
+      let generation = 0;
+      async function render() {
+        const width = root.clientWidth;
+        if (!width || width === renderedWidth) return;
+        renderedWidth = width;
+        const gen = ++generation;
+        const dpr = window.devicePixelRatio || 1;
+        const pagesDiv = document.createElement("div");
+        let replaced = false;
+        for (let n = 1; n <= pdf.numPages; n++) {
+          const page = await pdf.getPage(n);
+          if (gen !== generation) return;
+          const scale = width / page.getViewport({ scale: 1 }).width;
+          const viewport = page.getViewport({ scale });
+          const pageDiv = document.createElement("div");
+          pageDiv.className = "pdfjs-viewer__page";
+          pageDiv.style.width = `${viewport.width}px`;
+          pageDiv.style.height = `${viewport.height}px`;
+          pageDiv.style.setProperty("--total-scale-factor", scale);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.floor(viewport.width * dpr);
+          canvas.height = Math.floor(viewport.height * dpr);
+          const textDiv = document.createElement("div");
+          textDiv.className = "textLayer";
+          pageDiv.append(canvas, textDiv);
+          pagesDiv.append(pageDiv);
+          await page.render({
+            canvasContext: canvas.getContext("2d"),
+            viewport,
+            transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
+          }).promise;
+          if (gen !== generation) return;
+          await new pdfjsLib.TextLayer({
+            textContentSource: page.streamTextContent(),
+            container: textDiv,
+            viewport,
+          }).render();
+          if (gen !== generation) return;
+          // Show pages as soon as the first one is ready, swapping out the old render.
+          if (!replaced) {
+            root.replaceChildren(pagesDiv);
+            replaced = true;
+          }
+        }
+      }
+      await render();
+      let timer;
+      new ResizeObserver(() => {
+        clearTimeout(timer);
+        timer = setTimeout(() => render().catch(fail), 200);
+      }).observe(root);
+    } catch (err) {
+      fail(err);
+    }
+  }
+</script>

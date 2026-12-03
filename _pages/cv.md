@@ -9,4 +9,6 @@ redirect_from:
 
 {% include base_path %}
 
-Please find the attached file: 📄 [CV_Jiho_Kwak (last updated: 2026 Sep)](materials/Jiho_Kwak_CV.pdf)
+📄 [Download CV (PDF, last updated: 2026 Dec)](materials/Jiho_Kwak_CV.pdf)
+
+{% include pdf-viewer.html src="/_pages/materials/Jiho_Kwak_CV.pdf" %}
